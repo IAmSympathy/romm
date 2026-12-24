@@ -82,8 +82,9 @@ class DBScreenshotsHandler(DBBaseHandler):
             user_id=user_id,
             filenames=pydash.compact([file_name, file_name_no_ext]),
         )
-        # Prefer exact stem matches first
+        # Prefer the user's own over another user's public one, then exact stem matches
         query = query.order_by(
+            case((Screenshot.user_id == user_id, 0), else_=1),
             case((Screenshot.file_name_no_ext == file_name, 0), else_=1),
             Screenshot.id.desc(),
         )

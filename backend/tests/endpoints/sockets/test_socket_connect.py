@@ -11,13 +11,16 @@ from utils import auth as auth_utils
 
 @pytest.fixture
 def user(mocker):
-    user = MagicMock(id=3, enabled=True, role=Role.USER)
+    user = MagicMock(
+        id=3, enabled=True, role=Role.USER, username="player", avatar_path=""
+    )
     mocker.patch.object(db_user_handler, "get_user_by_username", return_value=user)
     return user
 
 
 @pytest.fixture
 def enter_room(mocker):
+    mocker.patch.object(logs.activity_handler, "set_online", AsyncMock())
     mocker.patch.object(logs, "store_authenticated_user", AsyncMock())
     return mocker.patch.object(socket_handler.socket_server, "enter_room", AsyncMock())
 
@@ -48,6 +51,7 @@ async def test_an_anonymous_socket_is_tied_to_nothing(mocker, user, enter_room, 
     await logs.connect("sid-1", {})
 
     bind.assert_not_awaited()
+    enter_room.assert_not_awaited()
 
 
 async def test_disconnect_undoes_the_binding_and_the_activity(mocker):
