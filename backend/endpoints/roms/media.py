@@ -18,11 +18,11 @@ router = APIRouter()
 @protected_route(
     router.post,
     "/{id}/media/{media_type}",
-    [Scope.ROMS_WRITE],
+    [Scope.ROMS_USER_WRITE],
     status_code=status.HTTP_204_NO_CONTENT,
     responses={
         status.HTTP_403_FORBIDDEN: {
-            "description": "ScreenScraper refused the configured credentials."
+            "description": "The caller can't edit roms and asked for something other than a manual, or ScreenScraper refused the configured credentials."
         },
         status.HTTP_404_NOT_FOUND: {
             "description": "No rom the caller can see has this ID, or no provider has this media for it."
@@ -35,9 +35,21 @@ router = APIRouter()
 async def fetch_media(
     request: Request, id: RomIdPath, media_type: MetadataMediaType
 ) -> Response:
-    """Download one type of media for a rom, even one that scans don't download."""
+    """Download one type of media for a rom, even one that scans don't download.
+
+    Any signed-in user can fetch a missing manual. Every other type takes the permission to edit roms.
+    """
 
     rom = visible_rom_or_404(request, db_rom_handler.get_rom(id), id)
+
+    if (
+        media_type != MetadataMediaType.MANUAL
+        and Scope.ROMS_WRITE not in request.auth.scopes
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only manuals can be downloaded without permission to edit games",
+        )
 
     if not await fetch_rom_media(rom, media_type):
         raise HTTPException(

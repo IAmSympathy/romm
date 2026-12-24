@@ -170,10 +170,50 @@ def test_an_unknown_type_is_rejected(client: TestClient, access_token: str, rom:
     assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
 
 
-def test_viewers_cannot_fetch(client: TestClient, viewer_access_token: str, rom: Rom):
-    response = _fetch(client, viewer_access_token, rom, "fanart")
+@pytest.mark.parametrize(
+    "media_type", [t.value for t in MetadataMediaType if t != MetadataMediaType.MANUAL]
+)
+def test_viewers_cannot_fetch_other_media(
+    client: TestClient,
+    viewer_access_token: str,
+    ss_rom: Rom,
+    downloads: SimpleNamespace,
+    media_type: str,
+):
+    response = _fetch(client, viewer_access_token, ss_rom, media_type)
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
+    downloads.get_media.assert_not_awaited()
+
+
+def test_viewers_can_fetch_a_missing_manual(
+    client: TestClient,
+    viewer_access_token: str,
+    ss_rom: Rom,
+    downloads: SimpleNamespace,
+):
+    downloads.get_media.return_value = {"manual_url": SS_URL}
+
+    response = _fetch(client, viewer_access_token, ss_rom, "manual")
+
+    assert response.status_code == status.HTTP_204_NO_CONTENT
+    assert _reload(ss_rom).path_manual == "roms/1/1/manual/1.pdf"
+
+
+def test_viewers_cannot_replace_a_manual(
+    client: TestClient,
+    viewer_access_token: str,
+    ss_rom: Rom,
+    downloads: SimpleNamespace,
+):
+    db_rom_handler.update_rom(ss_rom.id, {"path_manual": "roms/1/1/manual/1.md"})
+    downloads.get_media.return_value = {"manual_url": SS_URL}
+
+    with patch.object(fs_resource_handler, "manual_exists", return_value=True):
+        _fetch(client, viewer_access_token, ss_rom, "manual")
+
+    downloads.get_manual.assert_not_awaited()
+    assert _reload(ss_rom).path_manual == "roms/1/1/manual/1.md"
 
 
 def test_editing_a_game_does_not_download_its_manual(

@@ -46,8 +46,8 @@ const { refetchRom } = useRomSync();
 const { fetching, fetchMedia } = useRomMediaFetch(() => props.rom);
 const { t } = useI18n();
 
-// Every manual endpoint (upload / redownload / delete) gates on the ROM write
-// grant, so a read-only user gets the viewer without any upload affordance.
+// Uploading, re-downloading and deleting gate on the ROM write grant. Fetching a
+// missing manual doesn't, so a read-only user gets that button alone.
 const canEdit = useCan("rom.edit");
 
 // ---------- Manual entries ----------
@@ -213,7 +213,19 @@ function requestDeleteManual() {
     <REmptyState
       v-if="manualEntries.length === 0 && !canEdit"
       :title="t('rom.manual-empty')"
-    />
+    >
+      <template #actions>
+        <RButton
+          variant="outlined"
+          prepend-icon="mdi-cloud-download-outline"
+          :loading="fetching.has('manual')"
+          :disabled="fetching.has('manual')"
+          @click="fetchMedia('manual', t('rom.manual'))"
+        >
+          {{ t("common.download") }}
+        </RButton>
+      </template>
+    </REmptyState>
 
     <RDropzone
       v-else-if="manualEntries.length === 0"
