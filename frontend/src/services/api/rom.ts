@@ -6,6 +6,7 @@ import type {
   BulkOperationResponse,
   DetailedRomSchema,
   ManualMetadata,
+  MetadataMediaType,
   PhysicalRomCreateForm,
   RecommendedRomSchema,
   RomUserData,
@@ -816,6 +817,16 @@ async function redownloadManual({ romId }: { romId: number }) {
   return api.post(`/roms/${romId}/manuals/redownload`);
 }
 
+async function fetchMedia({
+  romId,
+  mediaType,
+}: {
+  romId: number;
+  mediaType: MetadataMediaType;
+}) {
+  return api.post(`/roms/${romId}/media/${mediaType}`);
+}
+
 async function uploadSoundtracks({
   romId,
   filesToUpload,
@@ -1142,6 +1153,7 @@ export default {
   uploadManuals,
   removeManual,
   redownloadManual,
+  fetchMedia,
   uploadManualFiles,
   deleteManualFile,
   deleteRomFile,

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RomFileSchema } from "@/__generated__";
 import type { DetailedRom } from "@/stores/roms";
 import { detailedRomFixture, romFileFixture } from "@/utils/rom.fixtures";
-import { resolveRomArtwork } from "./romArtwork";
+import { resolveMissingArtwork, resolveRomArtwork } from "./romArtwork";
 
 function makeFile(overrides: Partial<RomFileSchema>): RomFileSchema {
   return romFileFixture({
@@ -308,5 +308,22 @@ describe("resolveRomArtwork (YouTube)", () => {
     expect(resolveRomArtwork(romWithFiles([])).some((e) => e.youtubeId)).toBe(
       false,
     );
+  });
+});
+
+describe("resolveMissingArtwork", () => {
+  it("lists every type without a file, whichever provider stored the rest", () => {
+    const rom = romWithFiles([], {
+      ss_metadata: { logo_path: "roms/1/1/logo/logo.png" },
+      launchbox_metadata: { box3d_path: "roms/1/1/box3d/box3d.png" },
+      path_video: null,
+    });
+    const types = resolveMissingArtwork(rom).map((entry) => entry.type);
+
+    expect(types).toContain("fanart");
+    expect(types).toContain("video");
+    expect(types).not.toContain("logo");
+    expect(types).not.toContain("box3d");
+    expect(types).not.toContain("cover");
   });
 });

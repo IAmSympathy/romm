@@ -1,5 +1,6 @@
 import html
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Final, NotRequired, TypedDict, cast
 
@@ -388,8 +389,18 @@ def _ss_disc_number(media: SSGameMedia) -> int:
     return max(safe_int(media.get("support"), default=1), 1)
 
 
-def extract_media_from_ss_game(rom: Rom, game: SSGame) -> SSMetadataMedia:
-    preferred_media_types = get_preferred_media_types()
+def extract_media_from_ss_game(
+    rom: Rom, game: SSGame, media_types: Sequence[MetadataMediaType] | None = None
+) -> SSMetadataMedia:
+    """The media ScreenScraper has for a game.
+
+    Args:
+        media_types: The types to record a storage path for, the configured ones
+            when left out.
+    """
+    preferred_media_types = (
+        get_preferred_media_types() if media_types is None else media_types
+    )
     physical_urls: dict[int, str] = {}
 
     ss_media = SSMetadataMedia(
@@ -1121,6 +1132,16 @@ class SSHandler(MetadataHandler):
             _apply_ss_dump(game_rom, res, primary_lookup_file(rom, files))
 
         return game_rom
+
+    async def get_media_by_id(
+        self, rom: Rom, ss_id: int, media_type: MetadataMediaType
+    ) -> SSMetadataMedia | None:
+        """The current media of a game, with a storage path for one type only."""
+        if not self.is_enabled():
+            return None
+
+        game = await self.ss_service.get_game_info(game_id=ss_id)
+        return extract_media_from_ss_game(rom, game, [media_type]) if game else None
 
     async def get_matched_rom_by_id(self, rom: Rom, ss_id: int) -> SSRom | None:
         if not self.is_enabled():

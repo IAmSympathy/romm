@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Final, NotRequired, TypedDict
 
+from config.config_manager import MetadataMediaType
 from config.config_manager import config_manager as cm
 from endpoints.responses.rom import SimpleRomSchema
 from handler.database import db_platform_handler, db_rom_handler
@@ -46,6 +47,7 @@ from handler.metadata.ss_handler import (
     get_preferred_media_types,
 )
 from handler.metadata.steam_handler import SteamRom
+from handler.rom_media import keep_on_demand_media
 from handler.scan.audience import ScanAudience
 from handler.scan.lookups import RomLookups
 from handler.scan.merge import (
@@ -612,16 +614,36 @@ async def download_rom_resources(
     # Filled as each provider finishes, so a later one failing keeps the rest.
     media_updates: dict[str, dict[str, Any]] = {}
 
+    async def store_manual() -> str | None:
+        if MetadataMediaType.MANUAL not in preferred_media_types:
+            return added_rom.path_manual or None
+        return await fs_resource_handler.get_manual(
+            rom=added_rom,
+            overwrite=added_rom.url_manual != previous_url_manual,
+            url_manual=add_ss_auth_to_url(added_rom.url_manual),
+        )
+
     async def store_provider_media() -> None:
+        on_demand: dict[str, list[MetadataMediaType]] = {}
+        for column, metadata, _ in provider_media:
+            on_demand[column], changed = keep_on_demand_media(
+                metadata, (previous_media or {}).get(column)
+            )
+            if changed:
+                media_updates[column] = metadata
+
         # Compared across every provider at once, before any stores, since a
         # shared path's file belongs to whichever provider records it first.
         if previous_media:
-            stored_columns = {column for column, *_ in provider_media}
             await fs_resource_handler.remove_stale_media(
                 [previous_media.get(column) for column, *_ in providers],
                 [getattr(added_rom, column) for column, *_ in providers],
                 [
-                    preferred_media_types if column in stored_columns else ()
+                    (
+                        [*preferred_media_types, *on_demand[column]]
+                        if column in on_demand
+                        else ()
+                    )
                     for column, *_ in providers
                 ],
             )
@@ -630,7 +652,9 @@ async def download_rom_resources(
         for column, metadata, url_transform in provider_media:
             # Paths of media that didn't land are cleared, so the dict is written back.
             if await fs_resource_handler.store_metadata_media(
-                metadata, preferred_media_types, url_transform
+                metadata,
+                [*preferred_media_types, *on_demand[column]],
+                url_transform,
             ):
                 media_updates[column] = metadata
 
@@ -654,11 +678,7 @@ async def download_rom_resources(
                 overwrite=added_rom.url_cover != previous_url_cover,
                 url_cover=add_ss_auth_to_url(added_rom.url_cover),
             ),
-            fs_resource_handler.get_manual(
-                rom=added_rom,
-                overwrite=added_rom.url_manual != previous_url_manual,
-                url_manual=add_ss_auth_to_url(added_rom.url_manual),
-            ),
+            store_manual(),
             fs_resource_handler.get_rom_screenshots(
                 rom=added_rom,
                 overwrite=screenshots_changed,
@@ -710,25 +730,34 @@ async def refresh_provider_media(
             a provider left out keeps what the rom holds.
 
     Returns:
-        The dicts whose paths were cleared because their media didn't land.
+        The dicts whose paths changed: cleared because their media didn't land,
+        or carried over for media fetched on request.
     """
     preferred_media_types = get_preferred_media_types()
     current = [
         pending[column] if column in pending else getattr(rom, column)
         for column, *_ in MEDIA_PROVIDERS
     ]
+    updates: dict[str, dict[str, Any]] = {}
+    media_types: list[list[MetadataMediaType]] = []
+    for (column, *_), metadata in zip(MEDIA_PROVIDERS, current, strict=True):
+        if not metadata:
+            media_types.append([])
+            continue
+        kept, changed = keep_on_demand_media(metadata, getattr(rom, column))
+        media_types.append([*preferred_media_types, *kept])
+        if changed:
+            updates[column] = metadata
+
     await fs_resource_handler.remove_stale_media(
-        [getattr(rom, column) for column, *_ in MEDIA_PROVIDERS],
-        current,
-        [preferred_media_types if metadata else () for metadata in current],
+        [getattr(rom, column) for column, *_ in MEDIA_PROVIDERS], current, media_types
     )
 
-    updates: dict[str, dict[str, Any]] = {}
-    for (column, _source, url_transform), metadata in zip(
-        MEDIA_PROVIDERS, current, strict=True
+    for (column, _source, url_transform), metadata, types in zip(
+        MEDIA_PROVIDERS, current, media_types, strict=True
     ):
         if metadata and await fs_resource_handler.store_metadata_media(
-            metadata, preferred_media_types, url_transform
+            metadata, types, url_transform
         ):
             updates[column] = metadata
     return updates

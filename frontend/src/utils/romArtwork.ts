@@ -15,6 +15,7 @@
 // they each have their own surface elsewhere in the details view. The
 // ScreenScraper box front is listed too: it is a specific scan that any
 // other provider's cover can outrank, so it needs a home of its own.
+import type { MetadataMediaType } from "@/__generated__";
 import type { MediaShelfItem } from "@/components/GameDetails/MediaShelf.vue";
 import i18n from "@/locales";
 import type { DetailedRom } from "@/stores/roms";
@@ -49,20 +50,13 @@ type ArtworkDef = Omit<MediaShelfItem, "url"> & {
   isAbsolute?: boolean;
 };
 
-export function resolveRomArtwork(rom: DetailedRom): MediaShelfItem[] {
+function buildArtworkDefs(rom: DetailedRom): ArtworkDef[] {
   const ss = rom.ss_metadata;
   const gl = rom.gamelist_metadata;
   const lb = rom.launchbox_metadata;
-  const seen = new Set<string>();
-  const out: MediaShelfItem[] = [];
   const extraDiscs = (ss?.physical_extra_discs ?? []).filter((d) => d.path);
-  // A still shown in each clip's box until it plays: the title screen, or
-  // else the first screenshot.
-  const poster = ss?.title_screen_path
-    ? versionedResourceUrl(ss.title_screen_path, rom.updated_at)
-    : rom.merged_screenshots?.[0];
 
-  const artworkDefs: ArtworkDef[] = [
+  return [
     {
       key: "cover",
       label: i18n.global.t("rom.media-cover"),
@@ -152,6 +146,36 @@ export function resolveRomArtwork(rom: DetailedRom): MediaShelfItem[] {
       isVideo: true,
     },
   ];
+}
+
+/** An artwork type the game has no file for. */
+export type MissingArtwork = {
+  type: MetadataMediaType;
+  label: string;
+  isVideo: boolean;
+};
+
+/** Every artwork type the game could have but doesn't. The cover is left out:
+ *  the edit dialog searches for that one. */
+export function resolveMissingArtwork(rom: DetailedRom): MissingArtwork[] {
+  return buildArtworkDefs(rom)
+    .filter((def) => !def.url && def.key !== "cover")
+    .map((def) => ({
+      type: def.key as MetadataMediaType,
+      label: def.label,
+      isVideo: def.isVideo ?? false,
+    }));
+}
+
+export function resolveRomArtwork(rom: DetailedRom): MediaShelfItem[] {
+  const ss = rom.ss_metadata;
+  const seen = new Set<string>();
+  const out: MediaShelfItem[] = [];
+  // A still shown in each clip's box until it plays: the title screen, or
+  // else the first screenshot.
+  const poster = ss?.title_screen_path
+    ? versionedResourceUrl(ss.title_screen_path, rom.updated_at)
+    : rom.merged_screenshots?.[0];
 
   const libraryMedia = rom.files
     // Only top-level files count as media assets. Anything nested lives inside
@@ -185,7 +209,7 @@ export function resolveRomArtwork(rom: DetailedRom): MediaShelfItem[] {
     // Images before videos; sort is stable so original order holds within each group.
     .sort((a, b) => Number(a.isVideo) - Number(b.isVideo));
 
-  for (const def of artworkDefs) {
+  for (const def of buildArtworkDefs(rom)) {
     if (!def.url || seen.has(def.url)) continue;
     seen.add(def.url);
     out.push({

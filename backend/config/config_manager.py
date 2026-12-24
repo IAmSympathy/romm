@@ -894,7 +894,6 @@ class ConfigManager:
                 [
                     "box2d",
                     "screenshot",
-                    "manual",
                 ],
             ),
             GAMELIST_AUTO_EXPORT_ON_SCAN=self._raw_value("scan.gamelist.export", False),

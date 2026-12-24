@@ -415,7 +415,7 @@ def test_malformed_yaml_falls_back_to_defaults():
 
     assert loader.config.platforms_dir == "roms"
     assert loader.config.firmware_structure.firmware_dir("nes") == "bios/nes"
-    assert loader.config.SCAN_MEDIA == ["box2d", "screenshot", "manual"]
+    assert loader.config.SCAN_MEDIA == ["box2d", "screenshot"]
     # The parse error is surfaced so the UI can warn the user their whole
     # config (not just the broken part) was discarded.
     assert loader.config.CONFIG_FILE_PARSE_ERROR is not None
@@ -451,7 +451,7 @@ def test_mixed_gamelist_syntax_surfaces_parse_error(tmp_path):
 
     assert loader.config.CONFIG_FILE_PARSE_ERROR is not None
     # The user's scan.media list is lost, falling back to defaults.
-    assert loader.config.SCAN_MEDIA == ["box2d", "screenshot", "manual"]
+    assert loader.config.SCAN_MEDIA == ["box2d", "screenshot"]
 
 
 def test_parse_error_is_cleared_when_config_is_missing(tmp_path):

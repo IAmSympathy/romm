@@ -11,6 +11,7 @@ import type { Emitter } from "mitt";
 import { computed, defineAsyncComponent, inject, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useCan } from "@/composables/useCan";
+import { useRomMediaFetch } from "@/composables/useRomMediaFetch";
 import { useRomSync } from "@/composables/useRomSync";
 import { useSnackbar } from "@/composables/useSnackbar";
 import { RButton, RDropzone, REmptyState, RSelect } from "@/lib";
@@ -42,6 +43,7 @@ const props = defineProps<{
 const emitter = inject<Emitter<Events>>("emitter");
 const snackbar = useSnackbar();
 const { refetchRom } = useRomSync();
+const { fetching, fetchMedia } = useRomMediaFetch(() => props.rom);
 const { t } = useI18n();
 
 // Every manual endpoint (upload / redownload / delete) gates on the ROM write
@@ -223,15 +225,15 @@ function requestDeleteManual() {
       multiple
       @files="handleManualFiles"
     >
-      <template v-if="rom.url_manual" #actions>
+      <template #actions>
         <RButton
           variant="outlined"
           prepend-icon="mdi-cloud-download-outline"
-          :loading="redownloadingManual"
-          :disabled="redownloadingManual"
-          @click.stop="redownloadManual"
+          :loading="fetching.has('manual')"
+          :disabled="fetching.has('manual')"
+          @click.stop="fetchMedia('manual', t('rom.manual'))"
         >
-          {{ t("rom.redownload") }}
+          {{ t("common.download") }}
         </RButton>
       </template>
     </RDropzone>

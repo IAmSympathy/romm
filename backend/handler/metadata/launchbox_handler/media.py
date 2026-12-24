@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -699,14 +700,21 @@ def build_launchbox_metadata(
 
 
 def populate_rom_specific_paths(
-    metadata: LaunchboxMetadata, rom: "Rom"
+    metadata: LaunchboxMetadata,
+    rom: "Rom",
+    media_types: Sequence[MetadataMediaType] | None = None,
 ) -> LaunchboxMetadata:
     """Populate rom-specific media paths on a LaunchBox metadata dict.
 
     Called after the Rom is known (in the scan pipeline) to compute the
     destination path for the media the handler surfaced a URL for.
+
+    Args:
+        media_types: The types to set a path for, the configured ones when left out.
     """
-    preferred_media_types = get_preferred_media_types()
+    preferred_media_types = (
+        get_preferred_media_types() if media_types is None else media_types
+    )
     for art in BOX_ART:
         if art.media_type in preferred_media_types and metadata.get(art.url_key):
             base = fs_resource_handler.get_media_resources_path(

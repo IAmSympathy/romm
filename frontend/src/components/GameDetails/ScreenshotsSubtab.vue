@@ -26,9 +26,10 @@ import {
   ROM_UPLOAD_FOLDERS,
   useRomFileUpload,
 } from "@/composables/useRomFileUpload";
+import { useRomMediaFetch } from "@/composables/useRomMediaFetch";
 import { useRomSync } from "@/composables/useRomSync";
 import { useSnackbar } from "@/composables/useSnackbar";
-import { RButton, RDropzone } from "@/lib";
+import { RButton, RDropzone, REmptyState } from "@/lib";
 import romApi from "@/services/api/rom";
 import screenshotApi from "@/services/api/screenshot";
 import storeAuth from "@/stores/auth";
@@ -49,6 +50,7 @@ const { t } = useI18n();
 const snackbar = useSnackbar();
 const confirm = useConfirm();
 const { refetchRom } = useRomSync();
+const { fetching, fetchMedia } = useRomMediaFetch(() => props.rom);
 const { uploadFiles } = useRomFileUpload();
 const uploadStore = storeUpload();
 const authStore = storeAuth();
@@ -224,7 +226,10 @@ async function submitEdit(isPublic: boolean) {
 
 <template>
   <div class="r-shots">
-    <section v-if="scrapedScreenshots.length > 0" class="r-shots__section">
+    <section
+      v-if="canEditRom || scrapedScreenshots.length > 0"
+      class="r-shots__section"
+    >
       <header class="r-shots__head">
         <div class="r-shots__head-text">
           <h3 class="r-shots__title">
@@ -235,7 +240,26 @@ async function submitEdit(isPublic: boolean) {
           </p>
         </div>
       </header>
+      <REmptyState
+        v-if="scrapedScreenshots.length === 0"
+        size="small"
+        icon="mdi-image-outline"
+        :title="t('rom.screenshots-empty')"
+      >
+        <template #actions>
+          <RButton
+            variant="outlined"
+            prepend-icon="mdi-cloud-download-outline"
+            :loading="fetching.has('screenshot')"
+            :disabled="fetching.has('screenshot')"
+            @click="fetchMedia('screenshot', t('rom.screenshots'))"
+          >
+            {{ t("common.download") }}
+          </RButton>
+        </template>
+      </REmptyState>
       <ScreenshotsTab
+        v-else
         :screenshots="scrapedScreenshots"
         :is-pinned="isPinned"
         @toggle-pin="togglePin"

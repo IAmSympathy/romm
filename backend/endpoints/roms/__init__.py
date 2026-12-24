@@ -124,6 +124,7 @@ from handler.metadata.launchbox_handler.media import (
 from handler.metadata.ss_handler import (
     ScreenScraperExhaustedError,
     add_ss_auth_to_url,
+    get_preferred_media_types,
 )
 from handler.recommendation import similar_roms
 from handler.rom_conversion import promote_single_file_to_folder
@@ -210,6 +211,7 @@ from .easyrpg import router as easyrpg_router
 from .files import router as files_router
 from .installs import router as installs_router
 from .manual import router as manual_router
+from .media import router as media_router
 from .notes import router as notes_router
 from .patch import router as patch_router
 from .screenshot import router as screenshot_router
@@ -226,6 +228,7 @@ router.include_router(files_router)
 router.include_router(easyrpg_router)
 router.include_router(installs_router)
 router.include_router(manual_router)
+router.include_router(media_router)
 router.include_router(walkthrough_router)
 router.include_router(soundtrack_router)
 router.include_router(screenshot_router)
@@ -2391,11 +2394,17 @@ async def update_rom(
         form_data.url_manual if "url_manual" in provided_fields else rom.url_manual
     )
     try:
-        path_manual = await fs_resource_handler.get_manual(
-            rom=rom,
-            overwrite=url_manual != rom.url_manual,
-            url_manual=add_ss_auth_to_url(url_manual),
-        )
+        # An unchanged url with no file is a manual nobody asked for yet.
+        path_manual = rom.path_manual
+        if (
+            url_manual != rom.url_manual
+            or MetadataMediaType.MANUAL in get_preferred_media_types()
+        ):
+            path_manual = await fs_resource_handler.get_manual(
+                rom=rom,
+                overwrite=url_manual != rom.url_manual,
+                url_manual=add_ss_auth_to_url(url_manual),
+            )
         cleaned_data.update(
             {
                 "url_manual": url_manual,

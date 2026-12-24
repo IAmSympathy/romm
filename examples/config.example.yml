@@ -169,7 +169,7 @@
 #     # Bezel displayed around the emulatorjs window
 #     - bezel
 #     # Manual in PDF format
-#     - manual # Manual (enabled by default)
+#     - manual  # Manual (large files; each game page can fetch its own)
 #     # Gameplay video
 #     - video  # Video (warning: large file size)
 #     - video_normalized  # Normalized video (smaller file size than video)

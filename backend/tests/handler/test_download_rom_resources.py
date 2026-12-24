@@ -7,6 +7,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from tests.concurrency_stubs import InFlight
 
+from config.config_manager import MetadataMediaType
+from handler.rom_media import ON_DEMAND_MEDIA_KEY
 from handler.scan.sources import MetadataSource
 from handler.scan_handler import download_rom_resources
 from models.rom import Rom
@@ -54,6 +56,15 @@ def resources() -> Iterator[SimpleNamespace]:
         yield SimpleNamespace(update_rom=update_rom, **downloads)
 
 
+@pytest.fixture
+def scans_fetch_manuals() -> Iterator[None]:
+    with patch(
+        "handler.scan_handler.get_preferred_media_types",
+        return_value=[MetadataMediaType.MANUAL],
+    ):
+        yield
+
+
 async def _download(rom: Rom, metadata_sources: list[str]) -> None:
     await download_rom_resources(
         added_rom=rom,
@@ -65,7 +76,9 @@ async def _download(rom: Rom, metadata_sources: list[str]) -> None:
 
 
 @pytest.mark.asyncio
-async def test_downloads_every_file_of_a_rom_together(resources: SimpleNamespace):
+async def test_downloads_every_file_of_a_rom_together(
+    resources: SimpleNamespace, scans_fetch_manuals: None
+):
     tracker = InFlight()
     resources.get_cover.side_effect = tracker.returning(("small.png", "big.png"))
     resources.get_manual.side_effect = tracker.returning("manual.pdf")
@@ -259,7 +272,9 @@ async def test_writes_back_only_the_provider_media_that_changed(
 
 
 @pytest.mark.asyncio
-async def test_a_failed_download_leaves_none_running(resources: SimpleNamespace):
+async def test_a_failed_download_leaves_none_running(
+    resources: SimpleNamespace, scans_fetch_manuals: None
+):
     finished = MagicMock()
 
     async def manual(*_args: Any, **_kwargs: Any) -> None:
@@ -352,3 +367,49 @@ async def test_steam_achievement_icons_are_skipped_when_steam_is_not_a_source(
     await _download(_steam_rom(), [MetadataSource.IGDB])
 
     resources.store_achievement_image.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_manuals_are_not_downloaded_unless_scans_ask_for_them(
+    resources: SimpleNamespace,
+):
+    rom = _rom()
+    rom.path_manual = "roms/1/7/manual/7.pdf"
+
+    await _download(rom, [MetadataSource.SS])
+
+    resources.get_manual.assert_not_awaited()
+    written = resources.update_rom.call_args.args[1]
+    assert written["path_manual"] == "roms/1/7/manual/7.pdf"
+
+
+@pytest.mark.asyncio
+async def test_a_rescan_keeps_media_fetched_on_request(resources: SimpleNamespace):
+    rom = _rom()
+    rom.ss_metadata = {"fanart_url": "http://x/fanart", "marquee_url": "http://x/m"}
+    path = "roms/1/7/fanart/fanart.png"
+
+    await download_rom_resources(
+        added_rom=rom,
+        previous_url_cover=None,
+        previous_url_manual=None,
+        previous_url_screenshots=None,
+        metadata_sources=[MetadataSource.SS],
+        previous_media={
+            "ss_metadata": {
+                "fanart_url": "http://x/fanart",
+                "fanart_path": path,
+                # Not asked for, so it goes as an unlisted type does.
+                "marquee_path": "roms/1/7/marquee/marquee.png",
+                ON_DEMAND_MEDIA_KEY: ["fanart"],
+            }
+        },
+    )
+
+    written = resources.update_rom.call_args.args[1]["ss_metadata"]
+    assert written["fanart_path"] == path
+    assert written[ON_DEMAND_MEDIA_KEY] == ["fanart"]
+    assert "marquee_path" not in written
+    stored = resources.store_metadata_media.await_args
+    assert stored is not None
+    assert stored.args[1] == [MetadataMediaType.FANART]
